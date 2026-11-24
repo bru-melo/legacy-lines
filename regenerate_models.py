@@ -16,7 +16,7 @@ import src.processing as cl
 
 HERE = Path(__file__).resolve().parent
 COORDS = HERE / "line_coords"
-PROFILES = [("COOLE", "1", "COOLE/v.in_COOLE1"), ("VARNET", "A", "VARNET/v.in_VARNETA"), ("VARNET", "B", "VARNET/v.in_VARNETB"),
+PROFILES = [("COOLE", "1", "COOLE/v.in_COOLE1"), ("COOLE", "7", "COOLE/COOLE7_v.in"), ("VARNET", "A", "VARNET/v.in_VARNETA"), ("VARNET", "B", "VARNET/v.in_VARNETB"),
             ("LEGS", "A", "LEGS/v.in_LEGSA"), ("LEGS", "XA", "LEGS/v.in_LEGSXA"), ("LEGS", "B", "LEGS/v.in_LEGSB"), ("LEGS", "C", "LEGS/v.in_LEGSC")]
 
 
@@ -78,7 +78,9 @@ def icssp(data, out):
 
 # LEGS XA is a second model along the LEGS A line (same shots and coordinates); only one of the two may enter the
 # 3-D interpolation, or line A counts twice. LEGS A is used until the final model of Hodgson (2001) is confirmed.
-EXCLUDE_3D = {"LEGSXA"}
+# COOLE 7 is offshore (North Celtic Sea Basin), outside the onshore 3-D model; its ends are approximate
+# (coole_offshore.ends). COOLE6_v.in is empty in the archive, so profile 6 cannot be gridded.
+EXCLUDE_3D = {"LEGSXA", "COOLE7"}
 
 
 def model_3d(out):
