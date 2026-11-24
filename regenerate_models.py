@@ -17,7 +17,7 @@ import src.processing as cl
 HERE = Path(__file__).resolve().parent
 COORDS = HERE / "line_coords"
 PROFILES = [("COOLE", "1", "COOLE/v.in_COOLE1"), ("VARNET", "A", "VARNET/v.in_VARNETA"), ("VARNET", "B", "VARNET/v.in_VARNETB"),
-            ("LEGS", "A", "LEGS/v.in_LEGSA"), ("LEGS", "B", "LEGS/v.in_LEGSB"), ("LEGS", "C", "LEGS/v.in_LEGSC")]
+            ("LEGS", "A", "LEGS/v.in_LEGSA"), ("LEGS", "XA", "LEGS/v.in_LEGSXA"), ("LEGS", "B", "LEGS/v.in_LEGSB"), ("LEGS", "C", "LEGS/v.in_LEGSC")]
 
 
 def save_grid(path, vp, x, lon, lat, z, desc):
@@ -76,10 +76,15 @@ def icssp(data, out):
     print(f"ICSSP: x 50-300 km, start {lat[0]:.3f}N {lon[0]:.3f}E")
 
 
+# LEGS XA is a second model along the LEGS A line (same shots and coordinates); only one of the two may enter the
+# 3-D interpolation, or line A counts twice. LEGS A is used until the final model of Hodgson (2001) is confirmed.
+EXCLUDE_3D = {"LEGSXA"}
+
+
 def model_3d(out):
     import pygmt
     min_max_dep, n_rtp, region = [-5, 45], [101, 101, 151], [-11, -5.5, 51, 55.5]
-    files = sorted(glob.glob(str(out / "*/*_vp.nc")))
+    files = [f for f in sorted(glob.glob(str(out / "*/*_vp.nc"))) if Path(f).name.split("_")[0] not in EXCLUDE_3D]
     pts, vals = [], []
     for f in files:
         pf = xr.open_dataset(f)
