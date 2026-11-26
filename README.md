@@ -24,3 +24,19 @@ start and end coordinates from each profile. the coordinates where either obtain
 
 requirements.txt
 list of required python packages to run the codes used here.
+
+## Reproduce the products
+`regenerate_models.py` reruns the steps of interpolate-2D, interpolate-ICSS and interpolate-3D with the same parameters:
+
+    python regenerate_models.py DATA_DIR OUT_DIR
+
+DATA_DIR is the data folder (Eire-velocity_models, with original_data/ and out_models/ICSSP/digitised/); OUT_DIR is a new
+folder. line_coords holds the start (distance 0) and end of each section; COOLE 1 and VARNET B start at their south ends.
+
+## Build the data release
+`package_release.py` turns the products into the distributable release (netCDF with metadata, layer CSVs, the 3-D and
+1-D models, the archived RayInvr files, shot tables, sections_index.csv, README and SHA256SUMS):
+
+    python package_release.py DATA_DIR OUT_DIR RELEASE_DIR
+
+The release README is release_template/README.md.

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Build the distributable data release from the regenerated products (regenerate_models.py output).
+
+usage: python package_release.py DATA_DIR PRODUCTS_DIR RELEASE_DIR
+  DATA_DIR      folder with original_data/ and out_models/ICSSP/digitised/ (Eire-velocity_models)
+  PRODUCTS_DIR  output folder of regenerate_models.py (e.g. Eire-velocity_models/out_models_v2)
+  RELEASE_DIR   new folder to create; refused if it exists. Nothing in DATA_DIR or PRODUCTS_DIR is changed.
+
+The release holds: sections/ (one netCDF + one layer CSV per section, with metadata attributes), models/ (3-D model
+and its 1-D average), original/ (the archived RayInvr files, shot tables, profile ends and the ICSSP digitised points),
+sections_index.csv, README.md (from release_template/README.md) and SHA256SUMS.
+Left out on purpose: COOLE6_v.in (empty), the VARNET S-wave models and the RAPIDS OBS positions (not part of the
+compilation), and published figures or scans (copyright of the journals).
+"""
+import hashlib, shutil, subprocess, sys
+from datetime import date
+from pathlib import Path
+
+import numpy as np, pandas as pd, xarray as xr
+from geopy.distance import geodesic
+
+HERE = Path(__file__).resolve().parent
+VERSION = "1.0"
+
+EXPERIMENTS = {
+    "ICSSP": ("Irish Caledonian Suture Seismic Project (ICSSP)", 1982, "Jacob et al. (1985), Tectonophysics 113, 75-103"),
+    "COOLE": ("Caledonian Onshore-Offshore Lithospheric Experiment (COOLE)", 1985,
+              "Lowe & Jacob (1989), Tectonophysics 168, 297-318"),
+    "VARNET": ("VARiscan NETwork experiment (VARNET-96)", 1996,
+               "Masson et al. (1998), GJI 134, 689-705; Landes et al. (2000), GJI 140, 660-676"),
+    "LEGS": ("Leinster Granite Seismics (LEGS99)", 1999, "Hodgson (2001), PhD thesis, Dublin Institute for Advanced Studies"),
+}
+# section -> (experiment, source file in original_data or None, start tie, end tie, in 3-D model, note)
+SECTIONS = {
+    "ICSSP": ("ICSSP", None, "near Kilrush (x = 50 km on Jacob et al. 1985, Fig. 8)", "near Dunany Point", True,
+              "digitised from Jacob et al. (1985, Fig. 8); x keeps the figure's distance axis, the line runs 50-300 km"),
+    "COOLE1": ("COOLE", "COOLE/v.in_COOLE1", "south coast (approximate end, coole_land.ends)", "approximate end, coole_land.ends",
+               True, "x = 0 at the south end"),
+    "COOLE7": ("COOLE", "COOLE/COOLE7_v.in", "approximate end, coole_offshore.ends", "approximate end, coole_offshore.ends",
+               False, "offshore; outside the onshore 3-D model"),
+    "VARNETA": ("VARNET", "VARNET/v.in_VARNETA", "shot 1A6", "shot 4A5_30", True, ""),
+    "VARNETB": ("VARNET", "VARNET/v.in_VARNETB", "shot 3B8", "shot 1B3", True, "x = 0 at the south end"),
+    "LEGSA": ("LEGS", "LEGS/v.in_LEGSA", "shot 1", "shot 12", True, "LEGS A and XA model the same line; which is final is not known"),
+    "LEGSXA": ("LEGS", "LEGS/v.in_LEGSXA", "shot 1", "shot 12", False,
+               "second model along the LEGS A line; left out of the 3-D model so that the line is not counted twice"),
+    "LEGSB": ("LEGS", "LEGS/v.in_LEGSB", "shot B1", "shot 16", True, ""),
+    "LEGSC": ("LEGS", "LEGS/v.in_LEGSC", "shot C1", "shot 7", True, ""),
+}
+# reference overriding the experiment's, per section
+REFERENCE = {"COOLE7": "Makris et al. (1988), EPSL 89, 387-397; O'Reilly et al. (1991), J. Geol. Soc. London 148, 191-195"}
+FOLDER = {"ICSSP": "ICSSP", "COOLE1": "COOLE", "COOLE7": "COOLE", "VARNETA": "VARNET", "VARNETB": "VARNET",
+          "LEGSA": "LEGS", "LEGSXA": "LEGS", "LEGSB": "LEGS", "LEGSC": "LEGS"}
+ORIGINAL = {  # release path -> path in DATA_DIR
+    "original/rayinvr/v.in_COOLE1": "original_data/COOLE/v.in_COOLE1",
+    "original/rayinvr/v.in_COOLE7": "original_data/COOLE/COOLE7_v.in",
+    "original/rayinvr/v.in_VARNETA": "original_data/VARNET/v.in_VARNETA",
+    "original/rayinvr/v.in_VARNETB": "original_data/VARNET/v.in_VARNETB",
+    "original/rayinvr/v.in_LEGSA": "original_data/LEGS/v.in_LEGSA",
+    "original/rayinvr/v.in_LEGSXA": "original_data/LEGS/v.in_LEGSXA",
+    "original/rayinvr/v.in_LEGSB": "original_data/LEGS/v.in_LEGSB",
+    "original/rayinvr/v.in_LEGSC": "original_data/LEGS/v.in_LEGSC",
+    "original/shots/LEGS99_SHOTS.dat": "original_data/LEGS/LEGS99_SHOTS.dat",
+    "original/shots/VARNET96_inline_shots_A.txt": "original_data/VARNET/VARNET96_inline_shots_A.txt",
+    "original/shots/VARNET96_inline_shots_B.txt": "original_data/VARNET/VARNET96_inline_shots_B.txt",
+    "original/profile_ends/coole_land.ends": "original_data/COOLE/coole_land.ends",
+    "original/profile_ends/coole_offshore.ends": "original_data/COOLE/coole_offshore.ends",
+    "original/profile_ends/icssp.ends": "out_models/ICSSP/icssp.ends",
+    "original/icssp_digitised/all-layers.csv": "out_models/ICSSP/digitised/all-layers.csv",
+    "original/icssp_digitised/velocity_picks_with_values.csv": "out_models/ICSSP/digitised/velocity_picks_with_values.csv",
+    "original/navigation_notes.txt": "original_data/README",
+}
+
+
+def git_id():
+    try:
+        rev = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(HERE), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
+        return rev + ("+uncommitted" if dirty else "")
+    except OSError:
+        return "unknown"
+
+
+def km(lat1, lon1, lat2, lon2):
+    return geodesic((lat1, lon1), (lat2, lon2)).km  # WGS84, as src/processing.py
+
+
+def section(tag, products, out, coords, code):
+    exp, src, t0, t1, in3d, note = SECTIONS[tag]
+    name, year, ref = EXPERIMENTS[exp]
+    ref = REFERENCE.get(tag, ref)
+    ds = xr.load_dataset(products / FOLDER[tag] / f"{tag}_vp.nc")
+    ds["vp"].attrs = {"long_name": "P-wave velocity", "units": "km/s"}
+    ds["z"].attrs = {"long_name": "depth below sea level", "units": "km", "positive": "down"}
+    ds["x"].attrs = {"long_name": "distance along the profile", "units": "km"}
+    ds["lon"].attrs = {"long_name": "longitude of each distance node", "units": "degrees_east"}
+    ds["lat"].attrs = {"long_name": "latitude of each distance node", "units": "degrees_north"}
+    c = coords.loc[tag]
+    ds.attrs = {
+        "title": f"P-wave velocity section {tag}", "experiment": name, "year": year, "reference": ref,
+        "source": "digitised published figure" if src is None else f"RayInvr model file original/rayinvr/v.in_{tag}",
+        "placement": f"great circle from {c.start_lat:.4f}N {c.start_lon:.4f}E ({t0}) to {c.end_lat:.4f}N {c.end_lon:.4f}E ({t1})",
+        "in_3d_model": "yes" if in3d else "no", "note": note,
+        "gridding": "1 km along the profile, 0.1 km in depth to 35 km; below the deepest boundary the last velocity is extended"
+                    if src else "700 x 200 nodes over 50-300 km and 0-40 km depth",
+        "release": f"Legacy refraction models of the Irish crust, version {VERSION}",
+        "history": f"{date.today().isoformat()}: packaged by legacy-lines/package_release.py ({code})",
+    }
+    ds.to_netcdf(out / "sections" / f"{tag}_vp.nc")
+    lay = pd.read_csv(products / FOLDER[tag] / f"{tag}_layers.csv")
+    lay.to_csv(out / "sections" / f"{tag}_layers.csv", index=False)
+    xb = lay[~lay.layer.astype(str).str.startswith("__")].x if tag != "ICSSP" else lay.x  # model extent
+    return dict(section=tag, experiment=exp, year=year, source="digitised figure" if src is None else "RayInvr file",
+                start_lat=c.start_lat, start_lon=c.start_lon, start_tie=t0, end_lat=c.end_lat, end_lon=c.end_lon, end_tie=t1,
+                section_length_km=round(float(xb.max() - xb.min()), 1),
+                line_length_km=round(float(km(c.start_lat, c.start_lon, c.end_lat, c.end_lon)), 1),
+                in_3d_model=in3d, reference=ref, note=note)
+
+
+def models(products, out, code):
+    ds = xr.load_dataset(products / "interpolated/vp_3d_rbf.nc")
+    ds["vp"].attrs = {"long_name": "P-wave velocity", "units": "km/s"}
+    ds["z"].attrs = {"long_name": "depth below sea level", "units": "km", "positive": "down"}
+    ds["lat"].attrs = {"units": "degrees_north"}
+    ds["lon"].attrs = {"units": "degrees_east"}
+    ds.attrs = {
+        "title": "3-D P-wave velocity model of onshore Ireland interpolated from seven refraction sections",
+        "sections_used": "ICSSP, COOLE1, VARNETA, VARNETB, LEGSA, LEGSB, LEGSC",
+        "method": "radial basis functions (linear kernel, 40 nearest points, smoothing 2), then a Gaussian filter of "
+                  "5 nodes in each direction; offshore nodes masked (NaN)",
+        "caveat": "constrained only near the profiles: weight by the distance to the nearest section",
+        "release": f"Legacy refraction models of the Irish crust, version {VERSION}",
+        "history": f"{date.today().isoformat()}: packaged by legacy-lines/package_release.py ({code})",
+    }
+    ds.to_netcdf(out / "models" / "vp_3d.nc")
+    d = np.loadtxt(products / "interpolated/vp_1d_simple.txt")
+    np.savetxt(out / "models" / "vp_1d.txt", d, fmt="%.4f",
+               header="1-D average of models/vp_3d.nc over its onshore nodes at each depth\n"
+                      "columns: depth below sea level (km), P-wave velocity (km/s)")
+
+
+def main():
+    data, products, out = (Path(a) for a in sys.argv[1:4])
+    if out.exists():
+        sys.exit(f"{out} exists; choose a new folder")
+    for sub in ("sections", "models"):
+        (out / sub).mkdir(parents=True)
+    code = git_id()
+    coords = pd.read_csv(HERE / "line_coords").set_index("tag")
+    index = [section(t, products, out, coords, code) for t in SECTIONS]
+    pd.DataFrame(index).to_csv(out / "sections_index.csv", index=False)
+    models(products, out, code)
+    for dst, src in ORIGINAL.items():
+        (out / dst).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(data / src, out / dst)
+    text = (HERE / "release_template/README.md").read_text()
+    (out / "README.md").write_text(text.replace("{VERSION}", VERSION).replace("{CODE}", code)
+                                   .replace("{DATE}", date.today().isoformat()))
+    files = sorted(p for p in out.rglob("*") if p.is_file())
+    with open(out / "SHA256SUMS", "w") as fo:
+        for p in files:
+            fo.write(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out)}\n")
+    print(f"release {VERSION} written to {out}: {len(files)} files, code {code}")
+
+
+if __name__ == "__main__":
+    main()
