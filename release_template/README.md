@@ -17,6 +17,8 @@ Licence: [to confirm with DIAS; CC BY 4.0 proposed]. DOI: [to add].
 | `sections_index.csv` | One row per section: experiment, year, source, end points and the shot or place each is tied to, section and line lengths, whether it enters the 3-D model, reference. |
 | `models/vp_3d.nc` | 3-D model `vp(z, lat, lon)` interpolated from the seven onshore sections; 101 × 101 × 151 nodes over 11–5.5°W, 51–55.5°N, −5 to 45 km; offshore nodes are NaN. |
 | `models/vp_1d.txt` | Average of the 3-D model at each depth: depth (km), Vp (km/s). |
+| `figures/<name>_vp.png` | Each section drawn from its netCDF and layer CSV, with its end points and reference. |
+| `figures/vp_3d_1d.png` | The 3-D model at 5, 15, 25 and 35 km depth, with the sections it uses, and the 1-D average. |
 | `original/rayinvr/` | The archived RayInvr model files (`v.in`) the sections are read from. |
 | `original/shots/` | Shot tables of VARNET (lines A, B) and LEGS. |
 | `original/profile_ends/` | Approximate end points of the COOLE and ICSSP profiles. |
@@ -24,7 +26,14 @@ Licence: [to confirm with DIAS; CC BY 4.0 proposed]. DOI: [to add].
 | `original/navigation_notes.txt` | Archive note on navigation and datums. |
 | `SHA256SUMS` | Checksums of every file. |
 
-Sections: ICSSP, COOLE1, COOLE7 (offshore), VARNETA, VARNETB, LEGSA, LEGSXA, LEGSB, LEGSC.
+## Sections and where each model was published
+
+Cite the original publication of each model you use, as well as this release.
+
+{SECTIONS_TABLE}
+
+The VARNET lines A and B are credited to Masson et al. (1998) and Landes et al. (2000) together, as in the review of
+Landes et al. (2005), which does not say which paper modelled which line.
 
 ## How the sections were made
 
@@ -61,11 +70,21 @@ Sections: ICSSP, COOLE1, COOLE7 (offshore), VARNETA, VARNETB, LEGSA, LEGSXA, LEG
 
 ## References
 
-- Hodgson, J., 2001. A seismic and gravity study of the Leinster Granite: SE Ireland. PhD thesis, DIAS.
-- Jacob, A.W.B., Kaminski, W., Murphy, T., Phillips, W.E.A. & Prodehl, C., 1985. Tectonophysics, 113, 75–103.
-- Landes, M., Prodehl, C., Hauser, F., Jacob, A.W.B. & Vermeulen, N.J., 2000. Geophys. J. Int., 140, 660–676.
-- Lowe, C. & Jacob, A.W.B., 1989. Tectonophysics, 168, 297–318.
-- Makris, J., Egloff, R., Jacob, A.W.B., Mohr, P., Murphy, T. & Ryan, P., 1988. Earth Planet. Sci. Lett., 89, 387–397.
-- Masson, F., Jacob, A.W.B., Prodehl, C., Readman, P.W., Shannon, P.M., Schulze, A. & Enderle, U., 1998. Geophys. J. Int., 134, 689–705.
-- O'Reilly, B.M., Shannon, P.M. & Vogt, U., 1991. J. Geol. Soc. London, 148, 191–195.
-- Zelt, C.A. & Smith, R.B., 1992. Geophys. J. Int., 108, 16–34.
+- Hodgson, J., 2001. A seismic and gravity study of the Leinster Granite: SE Ireland. PhD thesis, Dublin Institute for
+  Advanced Studies.
+- Jacob, A.W.B., Kaminski, W., Murphy, T., Phillips, W.E.A. & Prodehl, C., 1985. A crustal model for a NE–SW profile
+  through Ireland. Tectonophysics, 113, 75–103.
+- Landes, M., Prodehl, C., Hauser, F., Jacob, A.W.B. & Vermeulen, N.J., 2000. VARNET-96: influence of Variscan and
+  Caledonian orogenies on crustal structure in SW Ireland. Geophys. J. Int., 140, 660–676.
+- Landes, M., Ritter, J.R.R., Readman, P.W. & O'Reilly, B.M., 2005. A review of the Irish crustal structure and
+  signatures from the Caledonian and Variscan Orogenies. Terra Nova, 17, 111–120. https://doi.org/10.1111/j.1365-3121.2004.00590.x
+- Lowe, C. & Jacob, A.W.B., 1989. A north–south seismic profile across the Caledonian Suture zone in Ireland.
+  Tectonophysics, 168, 297–318.
+- Makris, J., Egloff, R., Jacob, A.W.B., Mohr, P., Murphy, T. & Ryan, P., 1988. Continental crust under the southern
+  Porcupine Seabight west of Ireland. Earth Planet. Sci. Lett., 89, 387–397.
+- Masson, F., Jacob, A.W.B., Prodehl, C., Readman, P.W., Shannon, P.M., Schulze, A. & Enderle, U., 1998. A wide-angle
+  seismic traverse through the Variscan of southwest Ireland. Geophys. J. Int., 134, 689–705.
+- O'Reilly, B.M., Shannon, P.M. & Vogt, U., 1991. Seismic studies in the North Celtic Sea Basin: implications for basin
+  development. J. Geol. Soc. London, 148, 191–195.
+- Zelt, C.A. & Smith, R.B., 1992. Seismic traveltime inversion for 2-D crustal velocity structure. Geophys. J. Int.,
+  108, 16–34.

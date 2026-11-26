@@ -8,7 +8,8 @@ usage: python package_release.py DATA_DIR PRODUCTS_DIR RELEASE_DIR
 
 The release holds: sections/ (one netCDF + one layer CSV per section, with metadata attributes), models/ (3-D model
 and its 1-D average), original/ (the archived RayInvr files, shot tables, profile ends and the ICSSP digitised points),
-sections_index.csv, README.md (from release_template/README.md) and SHA256SUMS.
+sections_index.csv, figures/ (one PNG per section, one of the 3-D and 1-D models), README.md (from
+release_template/README.md) and SHA256SUMS.
 Left out on purpose: COOLE6_v.in (empty), the VARNET S-wave models and the RAPIDS OBS positions (not part of the
 compilation), and published figures or scans (copyright of the journals).
 """
@@ -138,6 +139,92 @@ def models(products, out, code):
                       "columns: depth below sea level (km), P-wave velocity (km/s)")
 
 
+VMIN, VMAX, CMAP = 4.5, 8.2, "viridis_r"  # as in the Seismica report figures
+
+
+def figures(out, index):
+    """One PNG per section and one of the 3-D and 1-D models, drawn from the release's own files."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig_dir = out / "figures"
+    fig_dir.mkdir()
+    rows = {r["section"]: r for r in index}
+    for tag, r in rows.items():
+        ds = xr.load_dataset(out / "sections" / f"{tag}_vp.nc")
+        lay = pd.read_csv(out / "sections" / f"{tag}_layers.csv")
+        x, z = ds.x.values, ds.z.values
+        length, depth = x.max() - x.min(), z.max() - min(z.min(), 0)
+        w, h = 10.0, 3.6                                  # plot area (inches); exaggeration follows from it
+        ve = (h / w) * length / depth
+        fig, ax = plt.subplots(figsize=(w + 1.6, h + 1.5))
+        fig.subplots_adjust(left=0.08, right=0.9, top=0.86, bottom=0.2)
+        im = ax.pcolormesh(x, z, ds.vp.values, cmap=CMAP, vmin=VMIN, vmax=VMAX, shading="auto", rasterized=True)
+        ax.contour(x, z, ds.vp.values, [7.6], colors="white", linewidths=0.9, linestyles="--")
+        for k, g in lay.groupby("layer"):
+            if not str(k).startswith("__"):
+                g = g.sort_values("x")
+                ax.plot(g.x, g.z, color="k", lw=0.5)
+        ax.set_xlim(x.min(), x.max()); ax.set_ylim(z.max(), min(z.min(), 0))
+        ax.set_xlabel("Distance along the section (km)"); ax.set_ylabel("Depth below sea level (km)")
+        ax.set_title(f"{tag}: {ds.attrs['experiment']}, {ds.attrs['year']}\n{r['reference']}", fontsize=9, loc="left")
+        fig.text(0.08, 0.015, f"x = {x.min():g} km: {r['start_tie']}  ({r['start_lat']:.3f}°N {r['start_lon']:.3f}°E)\n"
+                         f"x = {x.max():g} km: {r['end_tie']}  ({r['end_lat']:.3f}°N {r['end_lon']:.3f}°E)",
+                va="bottom", fontsize=7.5, color="0.3")
+        fig.text(0.9, 0.015, f"vertical exaggeration {ve:.1f}:1\nblack: layer boundaries; dashed white: 7.6 km/s",
+                va="bottom", ha="right", fontsize=7.5, color="0.3")
+        cb = fig.colorbar(im, cax=fig.add_axes([0.915, 0.2, 0.015, 0.66]), extend="both")
+        cb.set_label("P-wave velocity (km/s)")
+        fig.savefig(fig_dir / f"{tag}_vp.png", dpi=150)
+        plt.close(fig)
+
+    ds = xr.load_dataset(out / "models" / "vp_3d.nc")
+    one = np.loadtxt(out / "models" / "vp_1d.txt")
+    deps = [5, 15, 25, 35]
+    c = np.cos(np.radians(53.25))
+    fig = plt.figure(figsize=(15, 5.8))
+    gs = fig.add_gridspec(1, 6, width_ratios=[1, 1, 1, 1, 0.12, 0.6], left=0.04, right=0.98, bottom=0.22, top=0.88,
+                          wspace=0.25)
+    for n, dep in enumerate(deps):
+        ax = fig.add_subplot(gs[n])
+        iz = int(np.argmin(abs(ds.z.values - dep)))
+        im = ax.pcolormesh(ds.lon, ds.lat, ds.vp.values[iz], cmap=CMAP, vmin=VMIN, vmax=VMAX, shading="auto",
+                           rasterized=True)
+        for tag, r in rows.items():
+            if r["in_3d_model"]:
+                s = xr.load_dataset(out / "sections" / f"{tag}_vp.nc")
+                ax.plot(s.lon, s.lat, color="w", lw=1.6); ax.plot(s.lon, s.lat, color="k", lw=0.7)
+        ax.set(aspect=1 / c, title=f"{ds.z.values[iz]:g} km depth", xlabel="Longitude (°E)")
+        ax.tick_params(labelsize=8)
+        if n == 0:
+            ax.set_ylabel("Latitude (°N)")
+    p0, p3 = fig.axes[0].get_position(), fig.axes[3].get_position()
+    cb = fig.colorbar(im, cax=fig.add_axes([p0.x0, 0.08, p3.x1 - p0.x0, 0.025]), orientation="horizontal", extend="both")
+    cb.set_label("P-wave velocity (km/s); lines: sections used")
+    ax = fig.add_subplot(gs[5])
+    ax.plot(one[:, 1], one[:, 0], color="#1f6fd1", lw=2)
+    for dep in deps:
+        ax.axhline(dep, color="0.7", lw=0.8, ls=":")
+    ax.set(ylim=(one[:, 0].max(), one[:, 0].min()), xlabel="P-wave velocity (km/s)", ylabel="Depth below sea level (km)",
+           title="models/vp_1d.txt")
+    ax.grid(color="0.92")
+    fig.suptitle("models/vp_3d.nc: interpolated from the seven onshore sections (lines); "
+                 "constrained only near them", fontsize=10)
+    fig.savefig(fig_dir / "vp_3d_1d.png", dpi=150)
+    plt.close(fig)
+
+
+def sections_table(index):
+    """Markdown table for the release README: each section, its experiment and the publication of its model."""
+    lines = ["| Section | Experiment | Year | Model from | Published model | In the 3-D model |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for r in index:
+        src = "digitised from Fig. 8" if r["source"] == "digitised figure" else f"`original/rayinvr/v.in_{r['section']}`"
+        lines.append(f"| {r['section']} | {EXPERIMENTS[r['experiment']][0]} | {r['year']} | {src} | {r['reference']} | "
+                     f"{'yes' if r['in_3d_model'] else 'no'} |")
+    return "\n".join(lines)
+
+
 def main():
     data, products, out = (Path(a) for a in sys.argv[1:4])
     if out.exists():
@@ -149,12 +236,14 @@ def main():
     index = [section(t, products, out, coords, code) for t in SECTIONS]
     pd.DataFrame(index).to_csv(out / "sections_index.csv", index=False)
     models(products, out, code)
+    figures(out, index)
     for dst, src in ORIGINAL.items():
         (out / dst).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(data / src, out / dst)
     text = (HERE / "release_template/README.md").read_text()
     (out / "README.md").write_text(text.replace("{VERSION}", VERSION).replace("{CODE}", code)
-                                   .replace("{DATE}", date.today().isoformat()))
+                                   .replace("{DATE}", date.today().isoformat())
+                                   .replace("{SECTIONS_TABLE}", sections_table(index)))
     files = sorted(p for p in out.rglob("*") if p.is_file())
     with open(out / "SHA256SUMS", "w") as fo:
         for p in files:

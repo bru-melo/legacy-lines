@@ -38,7 +38,7 @@ folder. line_coords holds the start (distance 0) and end of each section; COOLE 
 
 ## Build the data release
 `package_release.py` turns the products into the distributable release (netCDF with metadata, layer CSVs, the 3-D and
-1-D models, the archived RayInvr files, shot tables, sections_index.csv, README and SHA256SUMS):
+1-D models, a figure of each model, the archived RayInvr files, shot tables, sections_index.csv, README and SHA256SUMS):
 
     python package_release.py DATA_DIR OUT_DIR RELEASE_DIR
 
