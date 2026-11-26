@@ -18,6 +18,9 @@ the netcdf and csv files are the output from main.ipynb and can be plotted with 
 codes to digise points from the original figure from Jacob et al., 1985, Fig 8.
 the digitising proccess had to be done locally as I could not open the digitasing window in the server.
 interpolate.ipynb reads the digitised values and interpolates and exports to a netcdf and csv in the same format as main.ipynb produces.
+The figure itself is not included (copyright of the journal). To repeat the digitising, take Fig. 8 from
+Jacob, A.W.B., Kaminski, W., Murphy, T., Phillips, W.E.A. & Prodehl, C., 1985. A crustal model for a northeast-southwest
+profile through Ireland. Tectonophysics, 113, 75-103. https://doi.org/10.1016/0040-1951(85)90111-8
 
 line_coords
 start and end coordinates from each profile. the coordinates where either obtained from a file provided or approximated from a point comoon point in google maps. --\(._.)/--
